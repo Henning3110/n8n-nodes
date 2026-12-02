@@ -24,10 +24,12 @@ This node provides integration with the [mittwald API v2](https://developer.mitt
 
 ### Pagination of List operations
 
-The mittwald API returns lists in pages (some endpoints send at most 100 entries per request). List operations walk these pages for you and offer two fields:
+The mittwald API returns lists in pages: a single request returns at most the endpoint's default page size, which is 100 entries on some endpoints. List operations walk these pages for you (1,000 entries per request) and offer two fields:
 
-- **Return All** (default: on): Fetch every page and return all entries.
+- **Return All** (default: on): Fetch every page and return all entries. As a safeguard against endless loops, it gives up after 1,000 pages (1,000,000 entries) and fails with a "Stopped after 1000 pages" error that asks you to disable Return All and set a limit instead.
 - **Limit** (default: 50, shown when Return All is off): Return at most this many entries.
+
+Before pagination was added, List operations returned only the API's first page. Workflows saved back then get Return All switched on, so they now receive every entry instead of the first page.
 
 Every List operation supports pagination, except those whose API endpoint is not paginated: List app versions, List system software versions, List messages, List outgoing invoices, List all MySQL databases, List all Redis databases, List MySQL versions, List Redis versions and List DNS zones.
 

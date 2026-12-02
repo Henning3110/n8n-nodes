@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { IAllExecuteFunctions } from 'n8n-workflow';
 import { ApiClient } from '../../nodes/Mittwald/api';
+import { parsePaginationHeader } from '../../nodes/Mittwald/api/pagination';
 
 interface FakeResponse {
 	body: unknown;
@@ -17,6 +18,8 @@ function fakeNode(...responses: FakeResponse[]) {
 			...response,
 		});
 	}
+	// More requests than expected must fail loudly rather than return undefined.
+	httpRequestWithAuthentication.mockRejectedValue(new Error('Unexpected extra request'));
 
 	const node = {
 		logger: { info: vi.fn() },
@@ -26,43 +29,89 @@ function fakeNode(...responses: FakeResponse[]) {
 	return { node, httpRequestWithAuthentication };
 }
 
+const entries = (from: number, count: number) =>
+	Array.from({ length: count }, (_, index) => ({ id: from + index }));
+
 describe('ApiClient.requestList', () => {
-	it('sends skip and limit next to the caller query and follows the total count', async () => {
+	it('sends skip and limit next to the caller query', async () => {
 		const { node, httpRequestWithAuthentication } = fakeNode(
-			{
-				body: Array.from({ length: 100 }, (_, index) => ({ id: index })),
-				headers: { 'x-pagination-totalcount': '101', 'x-pagination-limit': '100' },
-			},
-			{
-				body: [{ id: 100 }],
-				headers: { 'x-pagination-totalcount': '101', 'x-pagination-limit': '100' },
-			},
+			{ body: entries(0, 3), headers: { 'x-pagination-totalcount': '5' } },
+			{ body: entries(3, 2), headers: { 'x-pagination-totalcount': '5' } },
 		);
 
 		const items = await new ApiClient(node).requestList({
 			path: '/projects',
 			qs: { serverId: 'abc' },
 			pagination: { returnAll: true, limit: 50 },
+			pageSize: 3,
 		});
 
-		expect(items).toHaveLength(101);
-		expect(httpRequestWithAuthentication).toHaveBeenCalledTimes(2);
-
+		expect(items).toEqual(entries(0, 5));
 		const [credentialName, firstRequest] = httpRequestWithAuthentication.mock.calls[0];
 		expect(credentialName).toBe('mittwaldApi');
 		expect(firstRequest).toMatchObject({
 			method: 'GET',
 			url: '/projects',
-			qs: { serverId: 'abc', skip: 0, limit: 100 },
+			qs: { serverId: 'abc', skip: 0, limit: 3 },
 		});
 		expect(httpRequestWithAuthentication.mock.calls[1][1]).toMatchObject({
-			qs: { serverId: 'abc', skip: 100, limit: 100 },
+			qs: { serverId: 'abc', skip: 3, limit: 3 },
 		});
 	});
 
-	it('requests only the limit when returnAll is off', async () => {
+	it('uses the configured page size of 1000 by default', async () => {
+		const { node, httpRequestWithAuthentication } = fakeNode({ body: entries(0, 2) });
+
+		await new ApiClient(node).requestList({
+			path: '/projects',
+			pagination: { returnAll: true, limit: 50 },
+		});
+
+		expect(httpRequestWithAuthentication.mock.calls[0][1]).toMatchObject({
+			qs: { skip: 0, limit: 1000 },
+		});
+	});
+
+	it('stops on a full page once the total count header says everything is there', async () => {
 		const { node, httpRequestWithAuthentication } = fakeNode({
-			body: [{ id: 1 }, { id: 2 }],
+			body: entries(0, 3),
+			headers: { 'x-pagination-totalcount': '3', 'x-pagination-limit': '3' },
+		});
+
+		const items = await new ApiClient(node).requestList({
+			path: '/projects',
+			pagination: { returnAll: true, limit: 50 },
+			pageSize: 3,
+		});
+
+		expect(items).toEqual(entries(0, 3));
+		expect(httpRequestWithAuthentication).toHaveBeenCalledTimes(1);
+	});
+
+	it('keeps going after a server-capped page, using the applied limit header', async () => {
+		const { node, httpRequestWithAuthentication } = fakeNode(
+			{ body: entries(0, 100), headers: { 'x-pagination-limit': '100' } },
+			{ body: entries(100, 20), headers: { 'x-pagination-limit': '100' } },
+		);
+
+		const items = await new ApiClient(node).requestList({
+			path: '/conversations',
+			pagination: { returnAll: true, limit: 50 },
+		});
+
+		expect(items).toEqual(entries(0, 120));
+		expect(httpRequestWithAuthentication).toHaveBeenCalledTimes(2);
+		expect(httpRequestWithAuthentication.mock.calls[0][1]).toMatchObject({
+			qs: { skip: 0, limit: 1000 },
+		});
+		expect(httpRequestWithAuthentication.mock.calls[1][1]).toMatchObject({
+			qs: { skip: 100, limit: 100 },
+		});
+	});
+
+	it('requests only the limit when it is below the page size', async () => {
+		const { node, httpRequestWithAuthentication } = fakeNode({
+			body: entries(0, 2),
 			headers: { 'x-pagination-totalcount': '15', 'x-pagination-limit': '2' },
 		});
 
@@ -71,8 +120,7 @@ describe('ApiClient.requestList', () => {
 			pagination: { returnAll: false, limit: 2 },
 		});
 
-		expect(items).toEqual([{ id: 1 }, { id: 2 }]);
-		expect(httpRequestWithAuthentication).toHaveBeenCalledTimes(1);
+		expect(items).toEqual(entries(0, 2));
 		expect(httpRequestWithAuthentication.mock.calls[0][1]).toMatchObject({
 			qs: { skip: 0, limit: 2 },
 		});
@@ -91,8 +139,8 @@ describe('ApiClient.requestList', () => {
 
 	it('fails on a malformed pagination header', async () => {
 		const { node } = fakeNode({
-			body: [{ id: 1 }],
-			headers: { 'x-pagination-totalcount': 'many' },
+			body: entries(0, 1),
+			headers: { 'x-pagination-totalcount': '12garbage' },
 		});
 
 		await expect(
@@ -100,6 +148,27 @@ describe('ApiClient.requestList', () => {
 				path: '/projects',
 				pagination: { returnAll: true, limit: 50 },
 			}),
-		).rejects.toThrow('Invalid or missing pagination header: x-pagination-totalcount');
+		).rejects.toThrow('Invalid value for pagination header x-pagination-totalcount: "12garbage"');
+	});
+});
+
+describe('parsePaginationHeader', () => {
+	it('returns undefined for a missing header', () => {
+		expect(parsePaginationHeader({}, 'totalcount')).toBeUndefined();
+	});
+
+	it.each([
+		['15', 15],
+		[' 15 ', 15],
+		['0', 0],
+		['2.5', 2.5],
+	])('reads %j as %d', (value, expected) => {
+		expect(parsePaginationHeader({ 'x-pagination-page': value }, 'page')).toBe(expected);
+	});
+
+	it.each(['12garbage', '', '-1', 'abc', '1e3'])('rejects %j', (value) => {
+		expect(() => parsePaginationHeader({ 'x-pagination-limit': value }, 'limit')).toThrow(
+			'Invalid value for pagination header x-pagination-limit',
+		);
 	});
 });

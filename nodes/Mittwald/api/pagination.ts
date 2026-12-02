@@ -3,21 +3,25 @@ import type { RequestConfig, RequestConfigWithPagination, Response } from './typ
 
 /**
  * Reads a numeric `X-Pagination-<subject>` response header. Returns undefined
- * when the header is missing and throws when it is not a number.
+ * when the header is missing and throws when its value is anything but a
+ * non-negative number. Decimals are allowed: the API reports a fractional
+ * X-Pagination-Page when `skip` is not a multiple of `limit`.
  */
 export const parsePaginationHeader = (
 	headers: Response['headers'],
 	subject: string,
 ): number | undefined => {
 	const headerName = `x-pagination-${subject}`;
-	const headerValue =
-		headerName in headers && typeof headers[headerName] === 'string'
-			? parseInt(headers[headerName], 10)
-			: undefined;
-	if (headerValue !== undefined && isNaN(headerValue)) {
-		throw new Error(`Invalid or missing pagination header: ${headerName}`);
+	const rawValue = headers[headerName];
+	if (typeof rawValue !== 'string') {
+		return undefined;
 	}
-	return headerValue;
+
+	const value = rawValue.trim();
+	if (!/^\d+(\.\d+)?$/.test(value)) {
+		throw new Error(`Invalid value for pagination header ${headerName}: "${rawValue}"`);
+	}
+	return Number(value);
 };
 
 export const setupPagination = <TRequestBody, TResponseBody>(

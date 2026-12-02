@@ -33,6 +33,8 @@ export interface ListRequestConfig<TItem = JsonValue> {
 	qs?: IDataObject;
 	responseSchema?: Z.Schema<TItem[]>;
 	pagination: ListPaginationOptions;
+	/** Entries requested per page. Defaults to `config.apiListPageSize`. */
+	pageSize?: number;
 }
 
 export interface Response<TBody = JsonValue> {

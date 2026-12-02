@@ -14,7 +14,11 @@ interface FakeListOptions {
 	withAppliedLimit?: boolean;
 }
 
-/** A skip/limit list endpoint over `total` numbered items that records every request. */
+/**
+ * A skip/limit list endpoint over `total` numbered items that records every
+ * request. Like the API spec demands, it only accepts a `skip` that is a
+ * multiple of `limit`.
+ */
 function fakeList(total: number, options: FakeListOptions = {}) {
 	const {
 		serverCap = Number.POSITIVE_INFINITY,
@@ -26,6 +30,9 @@ function fakeList(total: number, options: FakeListOptions = {}) {
 
 	const fetchPage = async (window: { skip: number; limit: number }): Promise<ListPage<number>> => {
 		requests.push(window);
+		if (window.skip % window.limit !== 0) {
+			throw new Error(`skip ${window.skip} is not a multiple of limit ${window.limit}`);
+		}
 		const appliedLimit = Math.min(window.limit, serverCap);
 		return {
 			items: all.slice(window.skip, window.skip + appliedLimit),
@@ -97,10 +104,11 @@ describe('collectListPages', () => {
 		});
 
 		expect(items).toEqual(api.all.slice(0, 250));
+		// The last page is requested in full and trimmed, so skip stays a multiple of limit.
 		expect(api.requests).toEqual([
 			{ skip: 0, limit: 100 },
 			{ skip: 100, limit: 100 },
-			{ skip: 200, limit: 50 },
+			{ skip: 200, limit: 100 },
 		]);
 	});
 
@@ -123,7 +131,12 @@ describe('collectListPages', () => {
 		const items = await collectListPages(api.fetchPage, defaults);
 
 		expect(items).toEqual(api.all);
-		expect(api.requests.map((request) => request.skip)).toEqual([0, 50, 100]);
+		// Continues with the applied page size, so skip stays a multiple of limit.
+		expect(api.requests).toEqual([
+			{ skip: 0, limit: 100 },
+			{ skip: 50, limit: 50 },
+			{ skip: 100, limit: 50 },
+		]);
 	});
 
 	it('keeps paging a capped server without a total count, using the applied limit', async () => {
@@ -132,7 +145,24 @@ describe('collectListPages', () => {
 		const items = await collectListPages(api.fetchPage, defaults);
 
 		expect(items).toEqual(api.all);
-		expect(api.requests.map((request) => request.skip)).toEqual([0, 50, 100]);
+		expect(api.requests).toEqual([
+			{ skip: 0, limit: 100 },
+			{ skip: 50, limit: 50 },
+			{ skip: 100, limit: 50 },
+		]);
+	});
+
+	it('keeps skip a multiple of limit for any limit', async () => {
+		for (const limit of [1, 7, 99, 100, 101, 250, 999]) {
+			const api = fakeList(1000);
+
+			const items = await collectListPages(api.fetchPage, { ...defaults, returnAll: false, limit });
+
+			expect(items).toEqual(api.all.slice(0, limit));
+			for (const request of api.requests) {
+				expect(request.skip % request.limit).toBe(0);
+			}
+		}
 	});
 
 	it('stops on a short page when no pagination headers are sent at all', async () => {

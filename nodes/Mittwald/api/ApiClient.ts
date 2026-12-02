@@ -109,7 +109,12 @@ export class ApiClient {
 	public async requestList<TItem = JsonValue>(
 		requestConfig: ListRequestConfig<TItem>,
 	): Promise<TItem[]> {
-		const { pagination, qs, ...restRequestConfig } = requestConfig;
+		const {
+			pagination,
+			qs,
+			pageSize = config.apiListPageSize,
+			...restRequestConfig
+		} = requestConfig;
 
 		return collectListPages<TItem>(
 			async ({ skip, limit }) => {
@@ -134,7 +139,7 @@ export class ApiClient {
 			},
 			{
 				...pagination,
-				pageSize: config.apiListPageSize,
+				pageSize,
 				maxPages: config.apiListMaxPages,
 			},
 		);

@@ -1,9 +1,11 @@
 export const config = {
 	apiBaseUrl: 'https://api.mittwald.de/v2',
 	apiPaginationPageSize: 25,
-	// Page size and page cap for List operations that walk all pages. 100 is the
-	// default page size the API applies when no limit is sent.
-	apiListPageSize: 100,
+	// Page size and page cap for List operations that walk all pages. Endpoint
+	// defaults range from 100 to 10,000 entries per response; 1,000 keeps both the
+	// number of requests and the size of each response moderate. "Return All"
+	// gives up after apiListMaxPages pages, i.e. 1,000,000 entries.
+	apiListPageSize: 1000,
 	apiListMaxPages: 1000,
 	// Identifies this node in the mittwald API access logs. Without it, n8n sends
 	// its generic outbound user agent ("n8n"), which is indistinguishable from any

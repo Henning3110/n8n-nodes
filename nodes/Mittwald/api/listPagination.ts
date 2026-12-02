@@ -32,9 +32,11 @@ export interface CollectListPagesOptions extends ListPaginationOptions {
 /**
  * Walks a skip/limit paginated list endpoint and collects its items.
  *
- * The window moves forward by the number of items actually received, not by
- * the page size asked for: some mittwald endpoints cap the page size on the
- * server side, and stepping by the requested size would silently skip entries.
+ * Every request uses the same `limit`, so `skip` always stays a multiple of it
+ * as the API spec asks; a last page that overshoots the user's limit is trimmed
+ * here instead of being requested smaller. If the server applies a smaller page
+ * size than requested (reported in X-Pagination-Limit), the walk continues with
+ * that size, which keeps `skip` aligned and loses no entries.
  */
 export async function collectListPages<TItem>(
 	fetchPage: FetchListPage<TItem>,
@@ -48,15 +50,19 @@ export async function collectListPages<TItem>(
 
 	const target = returnAll ? Number.POSITIVE_INFINITY : limit;
 	const items: TItem[] = [];
+	let pageLimit = Math.min(pageSize, target);
 	let skip = 0;
 
 	for (let pageNumber = 1; pageNumber <= maxPages; pageNumber++) {
-		const requested = Math.min(pageSize, target - items.length);
-		const page = await fetchPage({ skip, limit: requested });
+		const page = await fetchPage({ skip, limit: pageLimit });
 		const received = page.items.length;
 
 		items.push(...page.items.slice(0, target - items.length));
 		skip += received;
+
+		if (page.appliedLimit !== undefined && page.appliedLimit > 0 && page.appliedLimit < pageLimit) {
+			pageLimit = page.appliedLimit;
+		}
 
 		if (items.length >= target || received === 0) {
 			return items;
@@ -66,7 +72,7 @@ export async function collectListPages<TItem>(
 			if (skip >= page.totalCount) {
 				return items;
 			}
-		} else if (received < Math.min(page.appliedLimit ?? requested, requested)) {
+		} else if (received < pageLimit) {
 			// Without a total count, a short page is the only sign of the end.
 			return items;
 		}
