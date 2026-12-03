@@ -24,9 +24,9 @@ This node provides integration with the [mittwald API v2](https://developer.mitt
 
 ### Pagination of List operations
 
-The mittwald API returns lists in pages: a single request returns at most the endpoint's default page size, which is 100 entries on some endpoints. List operations walk these pages for you (1,000 entries per request) and offer two fields:
+The mittwald API returns lists in pages: a request without a limit returns only the endpoint's default page size, which is 100 entries on some endpoints. List operations walk the pages for you, requesting 1,000 entries per page, and offer two fields:
 
-- **Return All** (default: on): Fetch every page and return all entries. As a safeguard against endless loops, it gives up after 1,000 pages (1,000,000 entries) and fails with a "Stopped after 1000 pages" error that asks you to disable Return All and set a limit instead.
+- **Return All** (default: on): Fetch every page and return all entries. As a safeguard against endless loops, it gives up after 1,000 pages (up to 1,000,000 entries, fewer if the API returns smaller pages than requested) and fails with a "Stopped after 1000 pages" error that asks you to disable Return All and set a limit instead.
 - **Limit** (default: 50, shown when Return All is off): Return at most this many entries.
 
 Before pagination was added, List operations returned only the API's first page. Workflows saved back then get Return All switched on, so they now receive every entry instead of the first page.

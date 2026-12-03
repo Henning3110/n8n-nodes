@@ -1,5 +1,9 @@
 import type { IAllExecuteFunctions, IHttpRequestOptions } from 'n8n-workflow';
 import { ApiClient } from '../../../nodes/Mittwald/api';
+import { config } from '../../../nodes/Mittwald/shared';
+
+/** The version prefix of the node's base URL (`/v2`), which its request paths omit. */
+export const apiPathPrefix = new URL(config.apiBaseUrl).pathname.replace(/\/$/, '');
 
 /** The part of an axios instance this helper needs. */
 interface HttpClient {
@@ -24,8 +28,8 @@ export const createNodeApiClient = (axios: HttpClient): ApiClient => {
 			httpRequestWithAuthentication: async (_credential: string, options: IHttpRequestOptions) => {
 				const response = await axios.request({
 					method: options.method,
-					// The axios instance points at the bare origin; the node's paths omit `/v2`.
-					url: `/v2${options.url}`,
+					// The axios instance points at the bare origin; the node's paths omit the prefix.
+					url: `${apiPathPrefix}${options.url}`,
 					params: options.qs,
 					data: options.body,
 				});

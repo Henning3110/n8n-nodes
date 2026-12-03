@@ -161,12 +161,15 @@ describe('parsePaginationHeader', () => {
 		['15', 15],
 		[' 15 ', 15],
 		['0', 0],
-		['2.5', 2.5],
 	])('reads %j as %d', (value, expected) => {
-		expect(parsePaginationHeader({ 'x-pagination-page': value }, 'page')).toBe(expected);
+		expect(parsePaginationHeader({ 'x-pagination-limit': value }, 'limit')).toBe(expected);
 	});
 
-	it.each(['12garbage', '', '-1', 'abc', '1e3'])('rejects %j', (value) => {
+	it('accepts a fractional page, as the API sends for an unaligned skip', () => {
+		expect(parsePaginationHeader({ 'x-pagination-page': '2.5' }, 'page')).toBe(2.5);
+	});
+
+	it.each(['12garbage', '', '-1', 'abc', '1e3', '2.5'])('rejects %j as a limit', (value) => {
 		expect(() => parsePaginationHeader({ 'x-pagination-limit': value }, 'limit')).toThrow(
 			'Invalid value for pagination header x-pagination-limit',
 		);

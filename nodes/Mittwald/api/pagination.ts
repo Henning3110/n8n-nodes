@@ -4,8 +4,8 @@ import type { RequestConfig, RequestConfigWithPagination, Response } from './typ
 /**
  * Reads a numeric `X-Pagination-<subject>` response header. Returns undefined
  * when the header is missing and throws when its value is anything but a
- * non-negative number. Decimals are allowed: the API reports a fractional
- * X-Pagination-Page when `skip` is not a multiple of `limit`.
+ * non-negative whole number. Only `page` may be a decimal: the API reports a
+ * fractional X-Pagination-Page when `skip` is not a multiple of `limit`.
  */
 export const parsePaginationHeader = (
 	headers: Response['headers'],
@@ -18,7 +18,8 @@ export const parsePaginationHeader = (
 	}
 
 	const value = rawValue.trim();
-	if (!/^\d+(\.\d+)?$/.test(value)) {
+	const pattern = subject === 'page' ? /^\d+(\.\d+)?$/ : /^\d+$/;
+	if (!pattern.test(value)) {
 		throw new Error(`Invalid value for pagination header ${headerName}: "${rawValue}"`);
 	}
 	return Number(value);

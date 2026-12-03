@@ -1,6 +1,6 @@
 import { expect } from 'vitest';
 import type { MittwaldAPIV2Client } from '@mittwald/api-client';
-import { createNodeApiClient } from './helpers';
+import { apiPathPrefix, createNodeApiClient } from './helpers';
 import { integrationDescribe, readRequiredString, testcase } from './testcase';
 
 /** Identity of a list entry; most endpoints use `id`, a few their own key. */
@@ -8,7 +8,9 @@ const entryKey = (entry: Record<string, unknown>): string =>
 	String(entry.id ?? entry.customerId ?? entry.conversationId ?? entry.domainId ?? '');
 
 const fetchInOneRequest = async (mittwaldApi: MittwaldAPIV2Client, path: string) => {
-	const response = await mittwaldApi.axios.get(`/v2${path}`, { params: { limit: 1000 } });
+	const response = await mittwaldApi.axios.get(`${apiPathPrefix}${path}`, {
+		params: { limit: 1000 },
+	});
 	return (response.data as Array<Record<string, unknown>>).map(entryKey);
 };
 

@@ -4,7 +4,8 @@ export const config = {
 	// Page size and page cap for List operations that walk all pages. Endpoint
 	// defaults range from 100 to 10,000 entries per response; 1,000 keeps both the
 	// number of requests and the size of each response moderate. "Return All"
-	// gives up after apiListMaxPages pages, i.e. 1,000,000 entries.
+	// gives up after apiListMaxPages pages: up to 1,000,000 entries, fewer if the
+	// server applies a smaller page size than requested.
 	apiListPageSize: 1000,
 	apiListMaxPages: 1000,
 	// Identifies this node in the mittwald API access logs. Without it, n8n sends
